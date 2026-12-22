@@ -11,6 +11,17 @@ const I18N = {
   bn: { auth_sub: "গ্রুপ পাসওয়ার্ড এবং তোমার Username ও PIN দিয়ে ঢুকো (Gmail লাগবে না)।", enter_btn: "প্রবেশ করো 🚀", chat_title: "💬 লাইভ গ্রুপ চ্যাট" }
 };
 
+function togglePass(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (inp.type === "password") {
+    inp.type = "text";
+    btn.innerText = "🙈";
+  } else {
+    inp.type = "password";
+    btn.innerText = "👁️";
+  }
+}
+
 function applyLang() {
   document.getElementById("lang-btn").innerText = lang === "en" ? "বাংলা" : "English";
   const b2 = document.getElementById("lang-btn-auth");
