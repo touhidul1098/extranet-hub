@@ -31,9 +31,15 @@
       <button class="sec" onclick="setAuthMode('register')" id="btn-mode-reg">New Account</button>
     </div>
     <div style="display:grid; gap:8px; max-width:380px;">
-      <input id="auth-group-pass" type="password" placeholder="Group Password" />
+      <div class="pass-wrap">
+        <input id="auth-group-pass" type="password" placeholder="Group Password" />
+        <button type="button" class="eye-btn" onclick="togglePass('auth-group-pass', this)">👁️</button>
+      </div>
       <input id="auth-username" placeholder="Username (e.g. rahul12)" />
-      <input id="auth-pin" type="password" placeholder="4-digit PIN" />
+      <div class="pass-wrap">
+        <input id="auth-pin" type="password" placeholder="4-digit PIN" />
+        <button type="button" class="eye-btn" onclick="togglePass('auth-pin', this)">👁️</button>
+      </div>
       <input id="auth-name" placeholder="Display Name (Register)" style="display:none;" />
       <input id="auth-photo" placeholder="Photo URL (Optional)" style="display:none;" />
       <button onclick="submitAuth()" data-i18n="enter_btn">Enter 🚀</button>
