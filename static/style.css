@@ -23,6 +23,9 @@ button.danger { background: var(--danger); }
 button.ok { background: var(--ok); }
 button.warn { background: var(--warn); color: #111; }
 button.sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+.pass-wrap { position: relative; display: flex; align-items: center; }
+.pass-wrap input { width: 100%; padding-right: 42px; }
+.eye-btn { position: absolute; right: 6px; background: transparent; padding: 4px 6px; font-size: 16px; cursor: pointer; }
 .avatar { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent); background: #334155; }
 #chat-box { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: rgba(0,0,0,0.22); border-radius: 10px; }
 .msg { background: rgba(255,255,255,0.09); padding: 8px 12px; border-radius: 10px; max-width: 90%; }
