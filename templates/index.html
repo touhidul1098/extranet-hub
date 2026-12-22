@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School Secret Extranet</title>
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+      --accent: #6366f1; --danger: #ef4444; --ok: #22c55e; --warn: #f59e0b;
+    }
+    body.theme-hacker { --bg: #020c02; --card: #062106; --text: #00ff66; --accent: #00cc44; }
+    body.theme-alert { --bg: #2a0606; --card: #450a0a; --text: #fee2e2; --accent: #ef4444; }
+    body.shake { animation: shake 0.4s infinite; }
+    @keyframes shake {
+      0%{transform:translate(2px,2px)} 25%{transform:translate(-3px,-2px)}
+      50%{transform:translate(3px,1px)} 75%{transform:translate(-2px,3px)} 100%{transform:translate(0,0)}
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); transition: 0.3s; }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 12px; }
+    .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, select, textarea, button {
+      border: none; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none;
+    }
+    input, select, textarea { background: rgba(255,255,255,0.08); color: var(--text); }
+    button { background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+    button.sec { background: rgba(255,255,255,0.12); }
+    button.danger { background: var(--danger); }
+    button.ok { background: var(--ok); }
+    button.warn { background: var(--warn); color: #111; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .avatar { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent); background: #334155; }
+    #chat-box { height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: rgba(0,0,0,0.2); border-radius: 10px; }
+    .msg { background: rgba(255,255,255,0.08); padding: 8px 12px; border-radius: 10px; max-width: 90%; }
+    .msg.me { align-self: flex-end; background: var(--accent); }
+    .meta { font-size: 11px; opacity: 0.75; margin-bottom: 2px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .ttt-grid { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; margin-top: 10px; }
+    .ttt-cell { height: 84px; font-size: 32px; background: rgba(255,255,255,0.1); color: var(--text); display: flex; align-items: center; justify-content: center; border-radius: 10px; cursor: pointer; }
+    #banner { display: none; position: fixed; top: 18%; left: 50%; transform: translateX(-50%); background: var(--warn); color: #000; padding: 16px 26px; border-radius: 14px; font-size: 20px; font-weight: 800; z-index: 9999; text-align: center; box-shadow: 0 0 35px rgba(245,158,11,0.8); }
+    #call-popup { display: none; position: fixed; bottom: 20px; right: 20px; background: #111827; border: 2px solid var(--ok); padding: 16px; border-radius: 14px; z-index: 9998; width: 260px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .tab-btns button { margin: 2px; }
+  </style>
+</head>
+<body>
+
+<div id="banner"></div>
+
+<!-- ইনকামিং কল পপ-আপ -->
+<div id="call-popup">
+  <strong id="caller-text">কল আসছে...</strong>
+  <div class="row" style="margin-top:10px;">
+    <button class="ok" onclick="acceptCall()">Accept</button>
+    <button class="danger" onclick="document.getElementById('call-popup').style.display='none'">Reject</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <!-- ১. লগইন / রেজিস্টার স্ক্রিন -->
+  <div id="auth-screen" class="card">
+    <h2 style="margin-top:0;">🏫 School Secret Extranet</h2>
+    <p class="muted">গ্রুপের পাসওয়ার্ড এবং তোমার নিজের Username ও PIN দিয়ে ঢুকো (Gmail লাগবে না)।</p>
+    <div class="row" style="margin-bottom:8px;">
+      <button onclick="setAuthMode('login')" id="btn-mode-login">Login</button>
+      <button class="sec" onclick="setAuthMode('register')" id="btn-mode-reg">New Account</button>
+    </div>
+    <div style="display:grid; gap:8px; max-width:380px;">
+      <input id="auth-group-pass" type="password" placeholder="গ্রুপ পাসওয়ার্ড (অ্যাডমিনের দেওয়া)" />
+      <input id="auth-username" placeholder="তোমার Username (যেমন: rahul12)" />
+      <input id="auth-pin" type="password" placeholder="তোমার ৪ সংখ্যার PIN" />
+      <input id="auth-name" placeholder="তোমার নাম (Register-এর জন্য)" style="display:none;" />
+      <input id="auth-photo" placeholder="ছবির লিংক (ইচ্ছা হলে, Skip করতে পারো)" style="display:none;" />
+      <button onclick="submitAuth()">প্রবেশ করো 🚀</button>
+      <div id="auth-error" style="color:#f87171; font-size:13px;"></div>
+    </div>
+  </div>
+
+  <!-- ২. মেইন অ্যাপ -->
+  <div id="main-app" style="display:none;">
+    <div class="card topbar">
+      <div class="row">
+        <strong>🏫 Extranet</strong>
+        <select id="feature-menu" onchange="openSection(this.value)">
+          <option value="home">🏠 Home / Welcome</option>
+          <option value="chat">💬 Live Group Chat</option>
+          <option value="notices">📢 Notice Board</option>
+          <option value="games">🎮 Games (TTT / Ludo / Carrom)</option>
+          <option value="calls">📞 Group & 1-on-1 Call</option>
+          <option value="media">📸 Media & Notes</option>
+          <option value="routine">📅 Class Routine</option>
+          <option value="polls">📊 Live Polls</option>
+          <option value="homework">📝 Assignments</option>
+          <option value="music">🎵 Focus Music</option>
+          <option value="tools">🧮 Quick Tools</option>
+          <option value="members">👥 Online Members</option>
+          <option value="report">📥 Report Admin</option>
+          <option value="settings">⚙️ Settings & Themes</option>
+          <option value="admin" id="opt-admin" style="display:none;">👑 Admin Panel</option>
+        </select>
+      </div>
+      <div class="row">
+        <span id="me-badge" class="muted"></span>
+        <button class="sec" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <!-- Home -->
+    <div id="sec-home" class="card section active" style="text-align:center;">
+      <img id="home-admin-photo" class="avatar" src="https://api.dicebear.com/7.x/bottts/svg?seed=touhidul" alt="Admin" />
+      <h2 id="home-welcome-title">Welcome to our School Extranet!</h2>
+      <p class="muted">Admin: <strong id="home-admin-name">Touhidul</strong></p>
+      <p id="home-online-count" class="muted"></p>
+      <div class="row" style="justify-content:center; margin-top:10px;">
+        <button onclick="openSection('chat')">💬 চ্যাটে যাও</button>
+        <button class="sec" onclick="openSection('games')">🎮 গেম খেলো</button>
+        <button class="sec" onclick="openSection('calls')">📞 কল করো</button>
+      </div>
+    </div>
+
+    <!-- Live Chat -->
+    <div id="sec-chat" class="card section">
+      <h3>💬 Live Group Chat</h3>
+      <div id="chat-box"></div>
+      <div class="row" style="margin-top:8px;">
+        <input id="chat-input" style="flex:1;" placeholder="মেসেজ লেখো..." onkeydown="if(event.key==='Enter')sendMsg()" />
+        <button onclick="sendMsg()">Send</button>
+      </div>
+    </div>
+
+    <!-- Notices -->
+    <div id="sec-notices" class="card section">
+      <h3>📢 Notice Board</h3>
+      <div id="notice-list"></div>
+    </div>
+
+    <!-- Games -->
+    <div id="sec-games" class="card section">
+      <h3>🎮 Multiplayer Games (1v1 / Room / Spectator)</h3>
+      <div class="row">
+        <select id="new-game-type">
+          <option value="tictactoe">Tic-Tac-Toe</option>
+          <option value="ludo">Ludo (Dice Room)</option>
+          <option value="carrom">Carrom (Turn Room)</option>
+        </select>
+        <input id="new-game-pass" placeholder="রুম পাসওয়ার্ড (ঐচ্ছিক)" />
+        <button onclick="createGame()">Create Room</button>
+      </div>
+      <div id="rooms-list" style="margin-top:12px;"></div>
+      <div id="active-room-area" class="card" style="display:none; background:rgba(0,0,0,0.25); margin-top:12px;">
+        <strong id="room-title"></strong>
+        <div id="room-players" class="muted"></div>
+        <div id="game-board"></div>
+      </div>
+    </div>
+
+    <!-- Calls -->
+    <div id="sec-calls" class="card section">
+      <h3>📞 Group & 1-on-1 Call</h3>
+      <p class="muted">নম্বরে কল যাবে না — অনলাইনে থাকা বন্ধুদের ব্রাউজারেই রিং বাজবে।</p>
+      <div class="row">
+        <button class="ok" onclick="startCall('group', 'audio')">🎙️ Group Audio Call</button>
+        <button onclick="startCall('group', 'video')">📹 Group Video Call</button>
+      </div>
+      <div id="call-members-list" style="margin-top:12px;"></div>
+    </div>
+
+    <!-- Other Dropdown Sections -->
+    <div id="sec-media" class="card section"><h3>📸 Media & Notes</h3><p class="muted">ছবি বা ভিডিও লিংক সরাসরি চ্যাটে শেয়ার করতে পারো। Telegram Storage যুক্ত হলে এখানেই আনলিমিটেড গ্যালারি চলবে।</p></div>
+    <div id="sec-routine" class="card section"><h3>📅 Class Routine</h3><p class="muted">অ্যাডমিন প্যানেল বা নোটিশ বোর্ড থেকে প্রতিদিনের রুটিন আপডেট করা হবে।</p></div>
+    <div id="sec-polls" class="card section"><h3>📊 Live Polls</h3><p class="muted">বন্ধুদের ভোট নেওয়ার জন্য পোল সেকশন।</p></div>
+    <div id="sec-homework" class="card section"><h3>📝 Assignments</h3><p class="muted">আজকের হোমওয়ার্ক ও প্রজেক্ট লিস্ট এখানে থাকবে।</p></div>
+    <div id="sec-music" class="card section"><h3>🎵 Focus Music</h3><p class="muted">পড়ার ফাঁকে শান্ত মন রাখতে ব্যাকগ্রাউন্ড মিউজিক প্লেয়ার।</p></div>
+    <div id="sec-tools" class="card section">
+      <h3>🧮 Quick Calculator</h3>
+      <div class="row">
+        <input id="calc-in" placeholder="যেমন: 25*4+10" />
+        <button onclick="runCalc()">হিসাব</button>
+        <strong id="calc-out"></strong>
+      </div>
+    </div>
+
+    <!-- Members -->
+    <div id="sec-members" class="card section">
+      <h3>👥 Online Members</h3>
+      <div id="members-list"></div>
+    </div>
+
+    <!-- Report Admin -->
+    <div id="sec-report" class="card section">
+      <h3>📥 Report to Admin</h3>
+      <textarea id="report-text" rows="3" style="width:100%;" placeholder="কোনো সমস্যা বা অভিযোগ লেখো..."></textarea>
+      <button style="margin-top:8px;" onclick="sendReport()">Send Report</button>
+      <div id="report-status" class="muted" style="margin-top:6px;"></div>
+    </div>
+
+    <!-- Settings -->
+    <div id="sec-settings" class="card section">
+      <h3>⚙️ Settings & Themes</h3>
+      <div class="row">
+        <button onclick="applyTheme('default')">Dark</button>
+        <button onclick="applyTheme('hacker')">Hacker Green</button>
+        <button onclick="applyTheme('alert')">Red Alert</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label><input type="checkbox" id="voice-enabled" checked /> Voice Announcement চালু রাখো</label>
+      </div>
+    </div>
+
+    <!-- 👑 সিক্রেট মেগা অ্যাডমিন প্যানেল (#touhidul109810) -->
+    <div id="sec-admin" class="card section" style="border:2px solid var(--warn);">
+      <div class="topbar">
+        <h3 style="margin:0;">👑 Mega Admin Command Center</h3>
+        <button class="sec" onclick="refreshAdminData()">Refresh Stats</button>
+      </div>
+      <div class="muted" id="admin-stats" style="margin:8px 0;"></div>
+
+      <div class="card" style="background:rgba(0,0,0,0.2);">
+        <strong>🔊 Global Voice Broadcast (সবার ফোনে বেজে উঠবে!)</strong>
+        <div class="row" style="margin-top:8px;">
+          <input id="adm-voice-msg" style="flex:1;" placeholder="সবার জন্য মেসেজ লেখো..." />
+          <button class="warn" onclick="adminVoiceBroadcast()">Broadcast Voice</button>
+        </div>
+      </div>
+
+      <div class="card" style="background:rgba(0,0,0,0.2);">
+        <strong>⚡ Live Animations & Theme</strong>
+        <div class="row" style="margin-top:8px;">
+          <button onclick="adminEffect('shake', '⚠️ ভূমিকম্প! অ্যাডমিন আসছে!')">Shake Screen</button>
+          <button onclick="adminEffect('hacker', '🟢 HACKER MODE ON!')">Hacker Mode</button>
+          <button onclick="adminEffect('alert', '🚨 RED ALERT!')">Red Alert</button>
+          <button class="sec" onclick="adminEffect('default', '✅ Normal Mode')">Reset Theme</button>
+          <button class="danger" onclick="adminClearChat()">Clear Chat</button>
+        </div>
+      </div>
+
+      <div class="card" style="background:rgba(0,0,0,0.2);">
+        <strong>🏠 Homepage & Telegram Storage Settings</strong>
+        <div style="display:grid; gap:8px; margin-top:8px;">
+          <input id="adm-welcome" placeholder="Welcome Title" />
+          <input id="adm-name" placeholder="Admin Name (যেমন: Touhidul)" />
+          <input id="adm-photo" placeholder="Admin Photo URL" />
+          <input id="adm-group-pass" placeholder="Group Password" />
+          <input id="adm-tg-token" placeholder="Telegram Bot Token (পরে বসাবে)" />
+          <input id="adm-tg-chat" placeholder="Telegram Channel ID (পরে বসাবে)" />
+          <button class="ok" onclick="adminSaveSite()">Save & Update Live</button>
+        </div>
+      </div>
+
+      <div class="card" style="background:rgba(0,0,0,0.2);">
+        <strong>📢 Post New Notice</strong>
+        <div class="row" style="margin-top:8px;">
+          <input id="adm-notice-title" placeholder="টাইটেল" />
+          <input id="adm-notice-body" style="flex:1;" placeholder="বিস্তারিত নোটিশ..." />
+          <button onclick="adminAddNotice()">Post</button>
+        </div>
+      </div>
+
+      <div class="card" style="background:rgba(0,0,0,0.2);">
+        <strong>📥 User Reports Inbox</strong>
+        <div id="admin-reports-list" class="muted" style="margin-top:6px;">কোনো রিপোর্ট নেই।</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const CURRENT_VERSION = "{{ app_version }}";
+  const ADMIN_SECRET = "touhidul109810";
+  const socket = io();
+  let authMode = "login";
+  let me = null;
+  let activeRoom = null;
+
+  function speak(text) {
+    if (!document.getElementById("voice-enabled")?.checked) return;
+    if ("speechSynthesis" in window) {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "bn-BD";
+      window.speechSynthesis.speak(u);
+    }
+  }
+
+  function showBanner(text) {
+    const b = document.getElementById("banner");
+    b.innerText = text;
+    b.style.display = "block";
+    setTimeout(() => b.style.display = "none", 3500);
+  }
+
+  function applyTheme(t) {
+    document.body.classList.remove("theme-hacker", "theme-alert");
+    if (t === "hacker") document.body.classList.add("theme-hacker");
+    if (t === "alert") document.body.classList.add("theme-alert");
+  }
+
+  function openSection(id) {
+    document.querySelectorAll(".section").forEach(el => el.classList.remove("active"));
+    const target = document.getElementById("sec-" + id);
+    if (target) target.classList.add("active");
+    const menu = document.getElementById("feature-menu");
+    if (menu) menu.value = id;
+    if (id === "admin") refreshAdminData();
+  }
+
+  function checkAdminHash() {
+    if (window.location.hash === "#" + ADMIN_SECRET) {
+      document.getElementById("opt-admin").style.display = "block";
+      if (me) openSection("admin");
+    }
+  }
+  window.addEventListener("hashchange", checkAdminHash);
+
+  function setAuthMode(m) {
+    authMode = m;
+    document.getElementById("auth-name").style.display = m === "register" ? "block" : "none";
+    document.getElementById("auth-photo").style.display = m === "register" ? "block" : "none";
+    document.getElementById("btn-mode-login").className = m === "login" ? "" : "sec";
+    document.getElementById("btn-mode-reg").className = m === "register" ? "" : "sec";
+  }
+
+  async function submitAuth() {
+    const payload = {
+      mode: authMode,
+      group_password: document.getElementById("auth-group-pass").value,
+      username: document.getElementById("auth-username").value,
+      pin: document.getElementById("auth-pin").value,
+      name: document.getElementById("auth-name").value,
+      photo: document.getElementById("auth-photo").value,
+    };
+    const res = await fetch("/api/auth", {
+      method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      document.getElementById("auth-error").innerText = data.error || "ত্রুটি হয়েছে";
+      return;
+    }
+    me = data.user;
+    localStorage.setItem("extranet_user", JSON.stringify(me));
+    enterApp();
+  }
+
+  function enterApp() {
+    document.getElementById("auth-screen").style.display = "none";
+    document.getElementById("main-app").style.display = "block";
+    document.getElementById("me-badge").innerText = "👤 " + me.name;
+    socket.emit("user_joined", me);
+    loadConfig();
+    checkAdminHash();
+  }
+
+  function logout() {
+    localStorage.removeItem("extranet_user");
+    location.reload();
+  }
+
+  async function loadConfig() {
+    const res = await fetch("/api/config");
+    const cfg = await res.json();
+    applyConfigUI(cfg);
+    renderNotices(cfg.notices || []);
+  }
+
+  function applyConfigUI(cfg) {
+    if (cfg.welcome_title) document.getElementById("home-welcome-title").innerText = cfg.welcome_title;
+    if (cfg.admin_name) document.getElementById("home-admin-name").innerText = cfg.admin_name;
+    if (cfg.admin_photo) document.getElementById("home-admin-photo").src = cfg.admin_photo;
+    if (cfg.theme) applyTheme(cfg.theme);
+  }
+
+  function renderNotices(list) {
+    document.getElementById("notice-list").innerHTML = list.map(n =>
+      `<div class="card" style="background:rgba(0,0,0,0.2); margin-bottom:8px;">
+        <strong>${n.title}</strong> <span class="muted">(${n.time})</span><div>${n.body}</div>
+      </div>`
+    ).join("") || "<p class='muted'>কোনো নোটিশ নেই।</p>";
+  }
+
+  function sendMsg() {
+    const inp = document.getElementById("chat-input");
+    const text = inp.value.trim();
+    if (!text) return;
+    socket.emit("send_message", { text });
+    inp.value = "";
+  }
+
+  function appendMsg(m) {
+    const box = document.getElementById("chat-box");
+    const isMe = me && m.username === me.username;
+    box.innerHTML += `<div class="msg ${isMe ? 'me' : ''}">
+      <div class="meta">${m.name} • ${m.time || ''}</div>
+      <div>${m.text}</div>
+    </div>`;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function sendReport() {
+    const t = document.getElementById("report-text").value.trim();
+    if (!t) return;
+    socket.emit("submit_report", { text: t });
+    document.getElementById("report-text").value = "";
+    document.getElementById("report-status").innerText = "✅ রিপোর্ট অ্যাডমিনের কাছে পাঠানো হয়েছে!";
+  }
+
+  function runCalc() {
+    try {
+      const expr = document.getElementById("calc-in").value.replace(/[^0-9+\-*/().]/g, "");
+      document.getElementById("calc-out").innerText = "= " + Function("return " + expr)();
+    } catch {
+      document.getElementById("calc-out").innerText = "ভুল সমীকরণ";
+    }
+  }
+
+  // ---- Games ----
+  function createGame() {
+    socket.emit("create_game_room", {
+      game: document.getElementById("new-game-type").value,
+      password: document.getElementById("new-game-pass").value
+    });
+  }
+  function joinRoom(room_id, spectator) {
+    const password = prompt("রুমের পাসওয়ার্ড (না থাকলে ফাঁকা রেখে OK দাও):", "") || "";
+    socket.emit("join_game_room", { room_id, spectator, password });
+  }
+  function renderRooms(rooms) {
+    const vals = Object.values(rooms || {});
+    document.getElementById("rooms-list").innerHTML = vals.map(r =>
+      `<div class="card" style="background:rgba(0,0,0,0.2); margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <div><strong>${r.game.toUpperCase()}</strong> • ${r.id} (Players: ${r.players.length}, Viewers: ${r.spectators.length})</div>
+        <div class="row">
+          <button onclick="joinRoom('${r.id}', false)">Join</button>
+          <button class="sec" onclick="joinRoom('${r.id}', true)">Watch Live</button>
+        </div>
+      </div>`
+    ).join("") || "<p class='muted'>এখন কোনো গেম রুম চালু নেই।</p>";
+  }
+  function renderGameRoom(room) {
+    activeRoom = room;
+    document.getElementById("active-room-area").style.display = "block";
+    document.getElementById("room-title").innerText = `${room.game.toUpperCase()} — ${room.id}`;
+    document.getElementById("room-players").innerText = "Players: " + room.players.map(p => p.name).join(", ");
+    const board = document.getElementById("game-board");
+    if (room.game === "tictactoe") {
+      board.innerHTML = `<div class="ttt-grid">` + room.state.board.map((c, i) =>
+        `<div class="ttt-cell" onclick="playTTT(${i})">${c}</div>`
+      ).join("") + `</div>`;
+    } else {
+      board.innerHTML = `<p>${room.state.log || 'Dice Ready!'}</p>
+        <button onclick="rollDice()">🎲 Roll Dice</button>`;
+    }
+  }
+  function playTTT(i) {
+    if (!activeRoom || activeRoom.state.board[i]) return;
+    const sym = activeRoom.state.turn % 2 === 0 ? "X" : "O";
+    activeRoom.state.board[i] = sym;
+    activeRoom.state.turn += 1;
+    socket.emit("game_move", { room_id: activeRoom.id, state: activeRoom.state });
+  }
+  function rollDice() {
+    if (!activeRoom) return;
+    const d = Math.floor(Math.random() * 6) + 1;
+    activeRoom.state = { turn: activeRoom.state.turn + 1, dice: d, log: `${me.name} ডাইসে পেয়েছে: 🎲 ${d}` };
+    socket.emit("game_move", { room_id: activeRoom.id, state: activeRoom.state });
+  }
+
+  // ---- Calls ----
+  function startCall(target, call_type) {
+    socket.emit("call_user", { target, call_type });
+    showBanner(`📞 ${target === 'group' ? 'Group' : target}-কে কল পাঠানো হয়েছে...`);
+  }
+  function acceptCall() {
+    document.getElementById("call-popup").style.display = "none";
+    openSection("calls");
+    showBanner("✅ কল কানেক্টেড (WebRTC Audio Ready)!");
+  }
+
+  // ---- Admin Actions ----
+  function refreshAdminData() {
+    socket.emit("admin_action", { secret: ADMIN_SECRET, action: "get_admin_data" });
+  }
+  function adminEffect(type, label) {
+    socket.emit("admin_action", { secret: ADMIN_SECRET, action: "effect", type, label });
+  }
+  function adminVoiceBroadcast() {
+    const text = document.getElementById("adm-voice-msg").value.trim();
+    if (!text) return;
+    socket.emit("admin_action", { secret: ADMIN_SECRET, action: "voice_broadcast", text });
+    document.getElementById("adm-voice-msg").value = "";
+  }
+  function adminSaveSite() {
+    socket.emit("admin_action", {
+      secret: ADMIN_SECRET, action: "update_site",
+      welcome_title: document.getElementById("adm-welcome").value,
+      admin_name: document.getElementById("adm-name").value,
+      admin_photo: document.getElementById("adm-photo").value,
+      group_password: document.getElementById("adm-group-pass").value,
+      telegram_bot_token: document.getElementById("adm-tg-token").value,
+      telegram_chat_id: document.getElementById("adm-tg-chat").value,
+    });
+    showBanner("✅ সেটিংস আপডেট হয়েছে!");
+  }
+  function adminAddNotice() {
+    socket.emit("admin_action", {
+      secret: ADMIN_SECRET, action: "add_notice",
+      title: document.getElementById("adm-notice-title").value,
+      body: document.getElementById("adm-notice-body").value,
+    });
+    document.getElementById("adm-notice-title").value = "";
+    document.getElementById("adm-notice-body").value = "";
+  }
+  function adminClearChat() {
+    socket.emit("admin_action", { secret: ADMIN_SECRET, action: "clear_chat" });
+  }
+
+  // ---- Socket Events ----
+  socket.on("server_version", d => {
+    if (d.version !== CURRENT_VERSION) {
+      speak("নতুন আপডেট এসেছে!");
+      setTimeout(() => location.reload(true), 1200);
+    }
+  });
+  socket.on("chat_history", list => {
+    document.getElementById("chat-box").innerHTML = "";
+    (list || []).forEach(appendMsg);
+  });
+  socket.on("receive_message", appendMsg);
+  socket.on("announce_join", d => {
+    appendMsg({ name: "System", text: `🔔 ${d.name} এক্সট্রানেটে প্রবেশ করেছে!`, time: "Now" });
+    speak(d.name + " has joined!");
+  });
+  socket.on("online_list", list => {
+    document.getElementById("home-online-count").innerText = `🟢 এখন অনলাইনে আছে: ${list.length} জন`;
+    document.getElementById("members-list").innerHTML = list.map(u => `<div class="card" style="background:rgba(0,0,0,0.2); margin-bottom:6px;">🟢 <strong>${u.name}</strong> (@${u.username})</div>`).join("");
+    document.getElementById("call-members-list").innerHTML = list.map(u =>
+      `<div class="row" style="margin-bottom:6px; justify-content:space-between; background:rgba(0,0,0,0.2); padding:8px 12px; border-radius:10px;">
+        <span>${u.name}</span>
+        <button class="ok" onclick="startCall('${u.username}', 'audio')">📞 Call</button>
+      </div>`
+    ).join("");
+  });
+  socket.on("notices_updated", renderNotices);
+  socket.on("site_config_updated", applyConfigUI);
+  socket.on("game_rooms_update", renderRooms);
+  socket.on("joined_game_room", renderGameRoom);
+  socket.on("room_state_update", renderGameRoom);
+  socket.on("incoming_call", d => {
+    document.getElementById("caller-text").innerText = `📞 ${d.from_name} কল করছে (${d.call_type})!`;
+    document.getElementById("call-popup").style.display = "block";
+    speak(d.from_name + " is calling you");
+  });
+  socket.on("trigger_effect", d => {
+    showBanner(d.label || d.type);
+    speak(d.label || "");
+    if (d.type === "shake") {
+      document.body.classList.add("shake");
+      setTimeout(() => document.body.classList.remove("shake"), 3000);
+    } else {
+      applyTheme(d.type);
+    }
+  });
+  socket.on("voice_broadcast", d => {
+    showBanner("📢 " + d.text);
+    speak(d.text);
+  });
+  socket.on("admin_data", d => {
+    document.getElementById("admin-stats").innerText = `Total Users: ${d.users.length} | Online: ${d.online.length} | Messages: ${d.msg_count} | Reports: ${d.reports.length}`;
+    document.getElementById("adm-welcome").value = d.config.welcome_title || "";
+    document.getElementById("adm-name").value = d.config.admin_name || "";
+    document.getElementById("adm-photo").value = d.config.admin_photo || "";
+    document.getElementById("adm-group-pass").value = d.config.group_password || "";
+    document.getElementById("adm-tg-token").value = d.config.telegram_bot_token || "";
+    document.getElementById("adm-tg-chat").value = d.config.telegram_chat_id || "";
+    document.getElementById("admin-reports-list").innerHTML = d.reports.map(r =>
+      `<div>• <strong>${r.sender}</strong> (${r.time}): ${r.text}</div>`
+    ).join("") || "কোনো রিপোর্ট নেই।";
+  });
+  socket.on("admin_report_received", r => {
+    showBanner(`📥 নতুন রিপোর্ট: ${r.sender}`);
+  });
+
+  // অটো-লগইন (localStorage)
+  window.addEventListener("load", () => {
+    const saved = localStorage.getItem("extranet_user");
+    if (saved) {
+      me = JSON.parse(saved);
+      enterApp();
+    }
+    checkAdminHash();
+  });
+</script>
+</body>
+</html>
